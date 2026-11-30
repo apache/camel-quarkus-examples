@@ -18,7 +18,7 @@ docker run -ti --rm -p 2222:2222 \
     -e USER_NAME=ftpuser \
     -e USER_PASSWORD=ftppassword \
     -e DOCKER_MODS=linuxserver/mods:openssh-server-openssh-client \
-    linuxserver/openssh-server
+    mirror.gcr.io/linuxserver/openssh-server:version-9.7_p1-r4
 ----
 
 If you prefer to use a different server, then the properties prefixed with `ftp.` in `src/main/resources/application.properties` can be adjusted for this purpose.
