@@ -115,7 +115,7 @@ For the next steps, we need to have an externally running Keycloak instance. Thi
 ----
 docker run --name keycloak_test -p 8082:8080 \
         -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=admin \
-        quay.io/keycloak/keycloak:latest \
+        quay.io/keycloak/keycloak:26.8.2 \
         start-dev
 ----
 

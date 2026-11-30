@@ -33,7 +33,7 @@ docker run \
   -e MQ_QMGR_NAME=QM1 \
   -e MQ_APP_PASSWORD=passw0rd \
   -p 1414:1414 \
-  icr.io/ibm-messaging/mq:9.4.5.0-r1
+  icr.io/ibm-messaging/mq:10.0.1.0-r2
 ----
 
 == Start in Development mode
@@ -195,7 +195,7 @@ oc patch service/activemq-artemis-broker -p '{"spec":{"ports":[{"name":"61616-tc
 ----
 
 ----
-oc new-app icr.io/ibm-messaging/mq:9.4.5.0-r1 -e MQ_QMGR_NAME=QM1 -e LICENSE=accept -e MQ_APP_PASSWORD=passw0rd
+oc new-app icr.io/ibm-messaging/mq:10.0.1.0-r2 -e MQ_QMGR_NAME=QM1 -e LICENSE=accept -e MQ_APP_PASSWORD=passw0rd
 ----
 
 Next, create a `PersistentVolumeClaim` to serve as the storage for the transaction manager's object store. This example assumes that a persistent volume claim named `message-bridge` has already been set up. Keep in mind that the configuration of the persistent volume may require adjustments based on your specific OpenShift setup:
