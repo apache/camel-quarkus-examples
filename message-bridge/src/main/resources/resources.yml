@@ -75,7 +75,7 @@ spec:
     spec:
       containers:
         - name: mq
-          image: icr.io/ibm-messaging/mq:9.3.2.1-r1
+          image: icr.io/ibm-messaging/mq:10.0.1.0-r2
           ports:
             - containerPort: 1414
           env:

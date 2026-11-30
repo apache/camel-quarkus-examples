@@ -229,7 +229,7 @@ You can start a Keycloak instance easily via Docker:
 ----
 docker run --name keycloak_amq_demo -p 8082:8080 \
         -e KEYCLOAK_ADMIN=admin -e KEYCLOAK_ADMIN_PASSWORD=admin \
-        quay.io/keycloak/keycloak:26.6.1 \
+        quay.io/keycloak/keycloak:26.8.2 \
         start-dev
 ----
 
@@ -359,7 +359,7 @@ spec:
     spec:
       containers:
       - name: keycloak
-        image: quay.io/keycloak/keycloak:26.6.1
+        image: quay.io/keycloak/keycloak:26.8.2
         args: ["start-dev"]
         env:
         - name: KEYCLOAK_ADMIN
