@@ -27,9 +27,6 @@
     <properties>
         <quarkus.platform.version>4.0.1</quarkus.platform.version>
         <camel-quarkus.platform.version>4.0.0-SNAPSHOT</camel-quarkus.platform.version>
-        <!-- TODO: Re-enable when camel-jpa is compiled against Jakarta Persistence 4 -->
-        <skipTests>true</skipTests>
-        <quarkus.build.skip>true</quarkus.build.skip>
         <quarkiverse-artemis.version>3.15.0</quarkiverse-artemis.version>
 
         <quarkus.platform.group-id>io.quarkus</quarkus.platform.group-id>
