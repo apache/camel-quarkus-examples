@@ -109,8 +109,10 @@ class SupportDeskMcpTest {
                             .findFirst()
                             .orElseThrow();
                     assertEquals("Headphones H2", headphones.getJsonArray("items").getJsonObject(0).getString("name"));
-                    // The reason is a code rather than the customer's words, and there are no contact details
+                    // The reason is a code rather than the customer's words, and there is no login name nor contact details
                     assertEquals("DEFECTIVE", headphones.getString("reason"));
+                    assertFalse(headphones.containsKey("customerId"));
+                    assertFalse(text(response).contains("bob"));
                     assertFalse(text(response).contains("@"));
                 })
                 .thenAssertResults();

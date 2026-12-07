@@ -15,12 +15,11 @@
 -- limitations under the License.
 --
 
--- The returns waiting for the approval of the support staff, as a JSON array. They hold no free text written by
--- customers, as it would reach the AI assistant of the support staff: the reason is a code and the items are named after
--- the catalog.
+-- The returns waiting for the approval of the support staff, as a JSON array. They hold no text chosen by customers, as
+-- it would reach the AI assistant of the support staff: no login name, the reason is a code and the items are named
+-- after the catalog.
 SELECT CAST(COALESCE(json_agg(json_build_object(
            'returnId', r.id,
-           'customerId', r.customer_id,
            'orderId', r.order_id,
            'deliveredAt', CAST(o.delivered_at AS DATE),
            'items', r.items,

@@ -155,7 +155,7 @@ public class ToolRoutes extends RouteBuilder {
 
         from("ai-tool:list_pending_returns?tags=support"
                 + "&description=List the returns that wait for the approval of the support staff,"
-                + " with their order, items and customer"
+                + " with their order and items"
                 + "&readOnlyHint=true"
                 // Published to MCP clients as true when unset, as the MCP specification defines
                 + "&openWorldHint=false")

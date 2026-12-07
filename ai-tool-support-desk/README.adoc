@@ -9,10 +9,27 @@ and other general information.
 == What the example does
 
 The support desk of an online shop. Customers chat with an AI assistant about their orders, and the support staff
-use an AI assistant of their own, for example Claude Code, over the Model Context Protocol (MCP). Both assistants call
-Camel routes as tools: the `ai-tool` component (`camel-quarkus-ai-tool`) turns a route into a tool, and the tags of
+use an AI assistant of their own over the Model Context Protocol (MCP): any MCP client that supports the Streamable HTTP
+transport, such as Claude Code, Codex, GitHub Copilot in VS Code, Cursor or Gemini CLI. Both assistants call Camel
+routes as tools: the `ai-tool` component (`camel-quarkus-ai-tool`) turns a route into a tool, and the tags of
 the tool routes in `ToolRoutes` tell the two audiences apart. Every tool must have a tag, because an untagged tool is
 offered to every agent, whatever tags the agent asks for.
+
+== Quick start
+
+[source,shell]
+----
+docker run --rm -d -v cqex-ai-tool-support-desk-ollama:/root/.ollama -p 11434:11434 --name cqex-ai-tool-support-desk-ollama ollama/ollama:0.24.0
+docker exec cqex-ai-tool-support-desk-ollama ollama pull granite4.1:3b
+mvn clean compile quarkus:dev
+curl -s -u alice:alice -X POST http://localhost:8080/support/chat \
+  -H 'Content-Type: application/json' -d '{"message": "Where is my order 1003?"}'
+----
+
+Dev mode needs Docker or Podman, for PostgreSQL. On macOS, Ollama in Docker has no GPU: a
+https://ollama.com/download[native Ollama install] (`ollama serve`, then `ollama pull granite4.1:3b`) is much faster.
+
+== How it works
 
 image::architecture.svg["Components: the customers chat with a langchain4j-agent that calls the ai-tool routes tagged customer, the AI assistant of the support staff calls the ones tagged support over MCP, and all tools work on PostgreSQL"]
 
@@ -41,7 +58,7 @@ image::architecture.svg["Components: the customers chat with a langchain4j-agent
 ** `escalate_to_human`, for verified customers, stores a ticket in the `tickets` table, where it stays `OPEN`.
    Handing it over to a ticketing system is out of scope.
 * The `camel-quarkus-mcp-server` extension publishes the tools tagged `support` at `/mcp`:
-** `list_pending_returns` lists the returns that wait for approval, with their order, items and customer.
+** `list_pending_returns` lists the returns that wait for approval, with their order and items.
 ** `decide_return` approves or rejects a pending return. Deciding again changes nothing.
 
 image::return-flow.svg["Return flow: the model calls request_return, VerifiedCustomerPolicy lets only verified customers through, the route checks the return rules and approves a return of up to 50 EUR right away, a larger one waits until the support staff call decide_return over MCP"]
@@ -62,11 +79,20 @@ arguments. In particular, it cannot:
   rounds of tool calls per message (`maxToolCallingRoundTrips`). Then the customer gets HTTP 502, although the tool
   calls made so far stay done. A failing tool only tells the model `Tool execution failed`, and a tool it does not
   have tells it that the tool is not available.
-* Feed the assistant of the support staff with text written by customers, which could carry instructions to it. The
-  reason of a return is a code, and the items are named after the catalog.
+* Feed the assistant of the support staff with text chosen by customers, which could carry instructions to it.
+  `list_pending_returns` returns no login name, the reason of a return is a code, and the items are named after the
+  catalog.
 
 Each tool has a kill switch: `POST /admin/tools/{tool}/disable` stops the route of
-the tool, which removes it from the chat agent and from the MCP server, until `POST /admin/tools/{tool}/enable`.
+the tool, which removes it from the chat agent and from the MCP server, until `POST /admin/tools/{tool}/enable`. The
+switch is held in memory: it only affects the node it is called on, and a restart enables the tool again.
+
+Good to know:
+
+* A rejected return cannot be requested again, and returning part of an order blocks returning the rest: an order has
+  one return at most.
+* Tickets are not capped per customer.
+* The response of the carrier API reaches the customer model unfiltered, as third-party text in the prompt.
 
 == Prerequisites
 
@@ -79,8 +105,23 @@ docker run --rm -d -v cqex-ai-tool-support-desk-ollama:/root/.ollama -p 11434:11
 docker exec cqex-ai-tool-support-desk-ollama ollama pull granite4.1:3b
 ----
 
-To use another server with an OpenAI compatible API, set the `SUPPORT_DESK_LLM_BASE_URL`, `SUPPORT_DESK_LLM_MODEL` and
-`SUPPORT_DESK_LLM_API_KEY` environment variables. Small models are more likely to call a wrong tool.
+Small models are more likely to call a wrong tool.
+
+=== Using another LLM provider
+
+Any server with an OpenAI compatible API works. Set the three environment variables, for example for OpenAI:
+
+[source,shell]
+----
+export SUPPORT_DESK_LLM_BASE_URL=https://api.openai.com/v1
+export SUPPORT_DESK_LLM_MODEL=gpt-4.1-mini
+export SUPPORT_DESK_LLM_API_KEY=<your API key>
+----
+
+* The model must support tool calling.
+* A provider without an OpenAI compatible API needs its LangChain4j module as a dependency, and its chat model builder
+  in place of `OpenAiChatModel` in `SupportAgentConfiguration`.
+* With a hosted provider, the order data and the messages of the customers are sent to that provider.
 
 Dev mode and the tests also need Docker or Podman, for the PostgreSQL started by Dev Services.
 
@@ -135,20 +176,19 @@ look up order 3001, but it cannot return it nor open a ticket.
 
 === Use the support tools from an AI assistant
 
-The support staff connect their AI assistant to the MCP server at `http://localhost:8080/mcp` as `carol`. With
-Claude Code:
+The support staff connect their AI assistant to the MCP server as `carol`. Any MCP client that supports the Streamable
+HTTP transport and custom headers works, such as Claude Code, Codex, GitHub Copilot in VS Code, Cursor or Gemini CLI.
+Configure it, as its documentation describes, with:
 
-[source,shell]
-----
-claude mcp add --transport http support-desk http://localhost:8080/mcp \
-  --header "Authorization: Basic $(printf 'carol:carol' | base64)"
-----
+* URL: `http://localhost:8080/mcp`
+* Transport: Streamable HTTP
+* Header: `Authorization: Basic Y2Fyb2w6Y2Fyb2w=` (`carol:carol`, dev mode only)
 
-Then ask Claude Code, for example, "Which returns wait for approval? Approve the one for the headphones." It calls
-`list_pending_returns`, then `decide_return`. The https://github.com/modelcontextprotocol/inspector[MCP Inspector]
-(`npx @modelcontextprotocol/inspector`, transport `Streamable HTTP`, header `Authorization: Basic Y2Fyb2w6Y2Fyb2w=`)
-shows the two support tools with their hints. Without credentials the MCP server answers with HTTP 401, and customers
-get HTTP 403.
+To try the tools by hand, start the https://github.com/modelcontextprotocol/inspector[MCP Inspector]
+(`npx @modelcontextprotocol/inspector`), connect with the settings above, and list the tools: it shows the two support
+tools with their hints. Call `list_pending_returns`, then `decide_return` with a `returnId` from the list. From an AI
+assistant, ask for example "Which returns wait for approval? Approve the one for the headphones." Without credentials
+the MCP server answers with HTTP 401, and customers get HTTP 403.
 
 === Switch a tool off
 
@@ -181,10 +221,11 @@ export QUARKUS_DATASOURCE_PASSWORD=postgres
 export SUPPORT_DESK_CARRIER_URL=https://carrier.example.com
 ----
 
-Configure the users, see the https://quarkus.io/guides/security-properties[Quarkus guide], or better use an identity
-provider such as OpenID Connect. The login name of a customer must be their `id` in the `customers` table. Customers
-need the `customer` role, and the `verified` role to request returns or open tickets. The support staff need the
-`support` role.
+The users of `application.properties` are for dev mode and the tests only: the packaged application has none. In
+production, use an identity provider such as OpenID Connect, see the `secure-partner-gateway` example. Outside
+localhost, basic authentication sends the password with every request, so it needs TLS. The login name of a customer
+must be their `id` in the `customers` table. Customers need the `customer` role, and the `verified` role to request
+returns or open tickets. The support staff need the `support` role.
 
 ==== JVM mode
 

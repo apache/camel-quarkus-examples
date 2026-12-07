@@ -330,6 +330,8 @@
             </activation>
             <properties>
                 <quarkus.native.enabled>true</quarkus.native.enabled>
+                <!-- The integration tests log in with the users of SupportDeskTestResource. For production, use OIDC. -->
+                <quarkus.security.users.embedded.enabled>true</quarkus.security.users.embedded.enabled>
             </properties>
             <build>
                 <plugins>
