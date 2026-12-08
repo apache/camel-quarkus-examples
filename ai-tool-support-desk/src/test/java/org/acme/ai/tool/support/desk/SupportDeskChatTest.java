@@ -25,6 +25,7 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
+import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -64,6 +65,10 @@ class SupportDeskChatTest {
                 .body(message("Where is my order 1003?"))
                 .post("/support/chat")
                 .then()
+                .statusCode(401);
+
+        // Only bearer tokens log in, a user name and password do not
+        chat(given().auth().preemptive().basic("alice", "alice"), "Where is my order 1003?")
                 .statusCode(401);
 
         // carol is support staff, not a customer
@@ -309,13 +314,16 @@ class SupportDeskChatTest {
         Assumptions.assumeTrue(OllamaTestResource.isMocking(), "Only the simulated model answers slowly on purpose");
 
         String slowMessage = "Hello, is anybody there?";
+        // The requests are authenticated on the test thread, see SupportDesk.token
+        RequestSpecification alice = as("alice");
+        RequestSpecification bob = as("bob");
         CompletableFuture<Integer> aliceReply = CompletableFuture.supplyAsync(
-                () -> chat("alice", slowMessage).extract().statusCode());
+                () -> chat(alice, slowMessage).extract().statusCode());
         await().atMost(10, TimeUnit.SECONDS).until(() -> OllamaTestResource.requestsFor(slowMessage) == 1);
 
         // Another customer is not held up by the message of alice
         CompletableFuture<Integer> bobReply = CompletableFuture.supplyAsync(
-                () -> chat("bob", slowMessage).extract().statusCode());
+                () -> chat(bob, slowMessage).extract().statusCode());
         await().atMost(10, TimeUnit.SECONDS).until(() -> OllamaTestResource.requestsFor(slowMessage) == 2);
 
         // A second message of alice is rejected while the first one waits for its reply
@@ -327,7 +335,11 @@ class SupportDeskChatTest {
     }
 
     private static ValidatableResponse chat(String customer, String message) {
-        return as(customer)
+        return chat(as(customer), message);
+    }
+
+    private static ValidatableResponse chat(RequestSpecification request, String message) {
+        return request
                 .contentType(ContentType.JSON)
                 .body(message(message))
                 .post("/support/chat")

@@ -20,6 +20,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.quarkiverse.mcp.server.TextContent;
@@ -32,6 +33,7 @@ import io.quarkiverse.mcp.server.test.McpAssured.ToolsPage;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.RestAssured;
+import io.vertx.core.MultiMap;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.acme.ai.tool.support.desk.SupportDesk.killSwitch;
 import static org.acme.ai.tool.support.desk.SupportDesk.returnStatus;
+import static org.acme.ai.tool.support.desk.SupportDesk.token;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,7 +76,7 @@ class SupportDeskMcpTest {
 
         McpAssured.newStreamableClient()
                 .setBaseUri(baseUri())
-                .setBasicAuth("alice", "alice")
+                .setAdditionalHeaders(bearer("alice"))
                 .setExpectConnectFailure(response -> assertEquals(403, response.statusCode()))
                 .build()
                 .connect();
@@ -157,6 +160,8 @@ class SupportDeskMcpTest {
         // Only tool routes have a kill switch
         killSwitch("carol", "chat", "disable").statusCode(404);
 
+        // Connects on the test thread, see SupportDesk.token
+        client();
         try {
             killSwitch("carol", "list_pending_returns", "disable").statusCode(204);
             await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> client().when()
@@ -174,11 +179,19 @@ class SupportDeskMcpTest {
         if (client == null) {
             client = McpAssured.newStreamableClient()
                     .setBaseUri(baseUri())
-                    .setBasicAuth("carol", "carol")
+                    .setAdditionalHeaders(bearer("carol"))
                     .build()
                     .connect();
         }
         return client;
+    }
+
+    /**
+     * The headers of every MCP message: the access token of the user, as an MCP client passes it.
+     */
+    private static Function<JsonObject, MultiMap> bearer(String user) {
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap().add("Authorization", "Bearer " + token(user));
+        return message -> headers;
     }
 
     private static URI baseUri() {

@@ -33,7 +33,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
 /**
- * Configures the support desk for the tests: the users, and WireMock standing in for the carrier, so that the tests can
+ * Configures the support desk for the tests: WireMock stands in for the carrier, so that the tests can
  * check which calls were made and simulate an outage.
  */
 public class SupportDeskTestResource implements QuarkusTestResourceLifecycleManager {
@@ -50,13 +50,6 @@ public class SupportDeskTestResource implements QuarkusTestResourceLifecycleMana
 
         Map<String, String> config = new HashMap<>();
         config.put("support-desk.carrier.url", wireMock.baseUrl() + "/carrier");
-        // The demo users of dev mode, whose password is their user name. dave is a customer who is not verified.
-        config.put("quarkus.security.users.embedded.plain-text", "true");
-        Map.of("alice", "customer,verified", "bob", "customer,verified", "carol", "support", "dave", "customer")
-                .forEach((user, roles) -> {
-                    config.put("quarkus.security.users.embedded.users." + user, user);
-                    config.put("quarkus.security.users.embedded.roles." + user, roles);
-                });
         return config;
     }
 

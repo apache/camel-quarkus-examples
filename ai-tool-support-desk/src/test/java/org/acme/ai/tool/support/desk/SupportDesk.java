@@ -19,6 +19,7 @@ package org.acme.ai.tool.support.desk;
 import java.util.List;
 import java.util.Map;
 
+import io.quarkus.test.keycloak.client.KeycloakTestClient;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
@@ -35,11 +36,18 @@ final class SupportDesk {
     }
 
     /**
-     * A request authenticated as one of the users of the tests, whose passwords are their user names, see
-     * {@link SupportDeskTestResource}.
+     * An access token of one of the users of config/support-desk-realm.json, whose passwords are their user names.
+     * Call it on the test thread: the packaged application under test only tells that thread where Keycloak is.
+     */
+    static String token(String user) {
+        return new KeycloakTestClient().getAccessToken(user, user, "support-desk-dev", null);
+    }
+
+    /**
+     * A request authenticated with an access token of the user, see {@link #token(String)}.
      */
     static RequestSpecification as(String user) {
-        return given().auth().preemptive().basic(user, user);
+        return given().auth().oauth2(token(user));
     }
 
     /**

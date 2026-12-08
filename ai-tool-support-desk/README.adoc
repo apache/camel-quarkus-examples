@@ -22,11 +22,14 @@ offered to every agent, whatever tags the agent asks for.
 docker run --rm -d -v cqex-ai-tool-support-desk-ollama:/root/.ollama -p 11434:11434 --name cqex-ai-tool-support-desk-ollama ollama/ollama:0.24.0
 docker exec cqex-ai-tool-support-desk-ollama ollama pull granite4.1:3b
 mvn clean compile quarkus:dev
-curl -s -u alice:alice -X POST http://localhost:8080/support/chat \
+# in another terminal
+export TOKEN_URL=http://localhost:8082/realms/support-desk/protocol/openid-connect/token
+token() { curl -s -d grant_type=password -d client_id=support-desk-dev -d username=$1 -d password=$1 $TOKEN_URL | jq -r .access_token; }
+curl -s -H "Authorization: Bearer $(token alice)" -X POST http://localhost:8080/support/chat \
   -H 'Content-Type: application/json' -d '{"message": "Where is my order 1003?"}'
 ----
 
-Dev mode needs Docker or Podman, for PostgreSQL. On macOS, Ollama in Docker has no GPU: a
+Dev mode needs Docker or Podman, for PostgreSQL and Keycloak, and the commands need `curl` and `jq`. On macOS, Ollama in Docker has no GPU: a
 https://ollama.com/download[native Ollama install] (`ollama serve`, then `ollama pull granite4.1:3b`) is much faster.
 
 == How it works
@@ -43,9 +46,9 @@ image::architecture.svg["Components: the customers chat with a langchain4j-agent
 |Support tools |`ToolRoutes`: `list_pending_returns`, `decide_return` |Published at `/mcp` (`quarkus.camel.mcp-server.tags=support`), role `support` only.
 |Authorization |`VerifiedCustomerPolicy` (bean `verifiedCustomers`) |Lets only verified customers call `request_return` and `escalate_to_human`. A denied call never runs the route.
 |Admin API |`AdminResource` |Kill switch `POST /admin/tools/{tool}/disable` and `/enable` (JSON content type only, against CSRF). Role `support`.
-|HTTP security |`application.properties` |Deny all paths, except `/support/*` (role `customer`), `/admin/*` and `/mcp` (role `support`).
+|HTTP security |`application.properties` |OIDC bearer tokens. Deny all paths, except `/support/*` (role `customer`), `/admin/*` and `/mcp` (role `support`).
 |Database |`db/schema.sql`, `sql/*.sql` |The tables, and the SQL of the tools (short statements are inline in the routes).
-|Dev stand-ins |route `fake-carrier` (`StandInRoutes`), Dev Services, `%dev` users |The carrier, PostgreSQL with `db/demo-data.sql`, users `alice`, `bob`, `dave` and `carol`.
+|Dev stand-ins |route `fake-carrier` (`StandInRoutes`), Dev Services, `config/support-desk-realm.json` |The carrier, PostgreSQL with `db/demo-data.sql`, Keycloak with users `alice`, `bob`, `dave` and `carol`.
 |===
 
 * Customers chat at `POST /support/chat`. The `chat` route calls the `langchain4j-agent` component
@@ -123,7 +126,7 @@ export SUPPORT_DESK_LLM_API_KEY=<your API key>
   in place of `OpenAiChatModel` in `SupportAgentConfiguration`.
 * With a hosted provider, the order data and the messages of the customers are sent to that provider.
 
-Dev mode and the tests also need Docker or Podman, for the PostgreSQL started by Dev Services.
+Dev mode and the tests also need Docker or Podman, for the PostgreSQL and Keycloak started by Dev Services.
 
 == Start in Development mode
 
@@ -138,8 +141,20 @@ workspace. Any modifications in your project will automatically take effect in t
 TIP: Please refer to the Development mode section of
 https://camel.apache.org/camel-quarkus/latest/first-steps.html#_development_mode[Camel Quarkus User guide] for more details.
 
-In dev mode, the users are demo users with HTTP basic authentication, whose password is their user name: `alice` and
-`bob` are verified customers, `dave` is a customer who has not verified their account, and `carol` is support staff.
+In dev mode, Dev Services start Keycloak on port `8082` with the realm `support-desk` of
+`config/support-desk-realm.json`. It is outside of `src/main/resources`, so it is never packaged. Its users are demo
+users, whose password is their user name: `alice` and `bob` are verified customers, `dave` is a customer who has not
+verified their account, and `carol` is support staff. Every request needs their access token
+(`Authorization: Bearer ...`). Get one with the password grant of the client `support-desk-dev`, enabled for dev mode
+and the tests only. Tokens expire after 5 minutes:
+
+[source,shell]
+----
+export TOKEN_URL=http://localhost:8082/realms/support-desk/protocol/openid-connect/token
+token() { curl -s -d grant_type=password -d client_id=support-desk-dev -d username=$1 -d password=$1 $TOKEN_URL | jq -r .access_token; }
+export ALICE=$(token alice) CAROL=$(token carol)
+----
+
 Dev Services load the demo data of `src/main/resources/db/demo-data.sql`, and `StandInRoutes` stands in for the
 carrier.
 
@@ -147,7 +162,7 @@ carrier.
 
 [source,shell]
 ----
-curl -s -u alice:alice -X POST http://localhost:8080/support/chat \
+curl -s -H "Authorization: Bearer $ALICE" -X POST http://localhost:8080/support/chat \
   -H 'Content-Type: application/json' \
   -d '{"message": "Please return the two USB-C cables of order 1001, they are too short."}'
 ----
@@ -161,7 +176,7 @@ The customer sees their returns with `GET /support/returns`:
 
 [source,shell]
 ----
-curl -s -u alice:alice http://localhost:8080/support/returns
+curl -s -H "Authorization: Bearer $ALICE" http://localhost:8080/support/returns
 ----
 
 [source,json]
@@ -182,7 +197,7 @@ Configure it, as its documentation describes, with:
 
 * URL: `http://localhost:8080/mcp`
 * Transport: Streamable HTTP
-* Header: `Authorization: Basic Y2Fyb2w6Y2Fyb2w=` (`carol:carol`, dev mode only)
+* Header: `Authorization: Bearer <token>`, with the access token of `carol` (`echo $CAROL`)
 
 To try the tools by hand, start the https://github.com/modelcontextprotocol/inspector[MCP Inspector]
 (`npx @modelcontextprotocol/inspector`), connect with the settings above, and list the tools: it shows the two support
@@ -194,8 +209,8 @@ the MCP server answers with HTTP 401, and customers get HTTP 403.
 
 [source,shell]
 ----
-curl -s -u carol:carol -X POST -H 'Content-Type: application/json' http://localhost:8080/admin/tools/decide_return/disable
-curl -s -u carol:carol -X POST -H 'Content-Type: application/json' http://localhost:8080/admin/tools/decide_return/enable
+curl -s -H "Authorization: Bearer $CAROL" -X POST -H 'Content-Type: application/json' http://localhost:8080/admin/tools/decide_return/disable
+curl -s -H "Authorization: Bearer $CAROL" -X POST -H 'Content-Type: application/json' http://localhost:8080/admin/tools/decide_return/enable
 ----
 
 While `decide_return` is disabled, the MCP clients are notified that the tool list changed and no longer see it.
@@ -208,8 +223,8 @@ TIP: Find more details about the JVM mode and Native mode in the Package and run
 https://camel.apache.org/camel-quarkus/latest/first-steps.html#_package_and_run_the_application[Camel Quarkus User guide]
 
 Outside of dev mode, there are no Dev Services, no demo data, no demo users and no stand-in. Start PostgreSQL with the
-tables of `src/main/resources/db/schema.sql`, and point the application at it and at the carrier API, which must answer
-`GET <url>/shipments/<trackingNumber>`:
+tables of `src/main/resources/db/schema.sql`, and point the application at it, at the carrier API, which must answer
+`GET <url>/shipments/<trackingNumber>`, and at the issuer of the access tokens, your OpenID Connect provider:
 
 [source,shell]
 ----
@@ -219,13 +234,23 @@ export QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://localhost:5432/postgres
 export QUARKUS_DATASOURCE_USERNAME=postgres
 export QUARKUS_DATASOURCE_PASSWORD=postgres
 export SUPPORT_DESK_CARRIER_URL=https://carrier.example.com
+export QUARKUS_OIDC_AUTH_SERVER_URL=https://keycloak.example.com/realms/support-desk
 ----
 
-The users of `application.properties` are for dev mode and the tests only: the packaged application has none. In
-production, use an identity provider such as OpenID Connect, see the `secure-partner-gateway` example. Outside
-localhost, basic authentication sends the password with every request, so it needs TLS. The login name of a customer
-must be their `id` in the `customers` table. Customers need the `customer` role, and the `verified` role to request
-returns or open tickets. The support staff need the `support` role.
+The application only accepts bearer tokens and verifies them locally with the keys of the issuer. A token must be
+issued by `QUARKUS_OIDC_AUTH_SERVER_URL`, for the audience `support-desk` (`quarkus.oidc.token.audience`), and not be
+expired. The roles come from the token, from the claim `realm_access/roles` of Keycloak
+(`quarkus.oidc.roles.role-claim-path`, change it for another provider):
+
+* Customers need the `customer` role, and the `verified` role to request returns or open tickets.
+* The support staff need the `support` role.
+* The `preferred_username` claim of a customer must be their `id` in the `customers` table
+  (`quarkus.oidc.token.principal-claim`).
+
+The support staff get a token from the provider, and their MCP client sends it in the `Authorization: Bearer` header.
+A bearer token lets anyone who has it act as its user until it expires, so serve the application over TLS outside of
+localhost, with `quarkus.http.ssl.*` or behind a reverse proxy that terminates TLS, and use an `https` issuer. See the
+`secure-partner-gateway` example for more about OIDC.
 
 ==== JVM mode
 
@@ -260,7 +285,8 @@ them in the native executable with `quarkus.native.resources.includes`.
 
 `SupportDeskChatTest` checks what the tool calls of the chat did, rather than the wording of the replies.
 `SupportDeskMcpTest` calls the support tools with the MCP client of `quarkus-mcp-server-test`. `SupportDeskTestResource`
-simulates the carrier with https://wiremock.org[WireMock], including an outage.
+simulates the carrier with https://wiremock.org[WireMock], including an outage. The tests log in to the Keycloak of Dev
+Services as the users of dev mode, and send their access tokens.
 
 By default, the tests do not call a model: `OllamaTestResource` plays back the stub mappings in
 `src/test/resources/mappings` with WireMock, so the tests run offline. The test mode can be changed:
