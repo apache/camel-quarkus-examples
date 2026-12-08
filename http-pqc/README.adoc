@@ -26,13 +26,15 @@ This approach provides true PQC support at the TLS protocol level, rather than r
 
 == Certificate Generation
 
-Certificates are automatically generated during application startup in `target/certs/`:
+Self-signed certificates are generated at build time (during the `generate-resources` phase) into `target/certs/` by the https://github.com/smallrye/smallrye-certificate-generator[smallrye-certificate-generator-maven-plugin]. See the plugin configuration in `pom.xml`.
 
-* `server-keystore.p12` - Server certificate with RSA 4096-bit keys
-* `server-truststore.p12` - Truststore for validating clients
-* `client-keystore.p12` - Client certificate for testing
-* `client-truststore.p12` - Client truststore for server validation
-* `server-cert.pem` - Server certificate in PEM form, for clients that cannot read PKCS12 truststores (for example `curl --cacert`)
+* `pqc-keystore.p12` - Server key and certificate
+* `pqc-server-truststore.p12` - Server truststore, used to validate client certificates
+* `pqc-client-keystore.p12` - Client key and certificate, used by the tests and for manual testing
+* `pqc-client-truststore.p12` - Client truststore, used to validate the server certificate
+* `pqc.crt` - Server certificate in PEM form, for clients that cannot read PKCS12 truststores (for example `curl --cacert`)
+
+All PKCS12 stores use the password `changeit`.
 
 The server certificate is issued for `CN=localhost` with subject alternative names `DNS:localhost` and `IP:127.0.0.1`, so clients can verify the server identity rather than having to disable verification.
 
@@ -82,21 +84,21 @@ IMPORTANT: Standard tools like `curl`, `wget`, and `openssl s_client` do **not**
 jdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1
 ----
 
-Client credentials are automatically generated during test execution in `target/certs/`:
+Client credentials are generated at build time in `target/certs/`:
 
-* `client-keystore.p12` - Client certificate (password: `changeit`)
-* `server-cert.pem` - Server certificate, used by curl to verify the server
+* `pqc-client-keystore.p12` - Client certificate (password: `changeit`)
+* `pqc.crt` - Server certificate, used by curl to verify the server
 
 Start the application with fallback configuration and test with curl:
 
 [source,shell]
 ----
-mvn quarkus:dev
+mvn clean compile quarkus:dev
 
 # In another terminal
-curl --cert target/certs/client-keystore.p12:changeit \
+curl --cert target/certs/pqc-client-keystore.p12:changeit \
        --cert-type P12 \
-       --cacert target/certs/server-cert.pem \
+       --cacert target/certs/pqc.crt \
        https://localhost:xxxxx/pqc/secure
 
 Secure data delivered via Post-Quantum Cryptography (PQC)!
@@ -255,7 +257,7 @@ The server will prefer the first algorithm but fall back to subsequent ones if t
 
 * **BouncyCastle JSSE Provider**: The example uses BouncyCastle JSSE (not just JCA provider) registered at position 2 in the security provider list. This replaces SunJSSE for TLS operations while keeping other JCA providers for standard cryptographic operations.
 
-* **Development Only**: Certificates are regenerated during test setup. For production, use persistent certificates from a trusted CA.
+* **Development Only**: The self-signed certificates are regenerated on each clean build. For production, use certificates issued by a trusted CA.
 
 * **Test Ordering**: JVM tests must run in a specific order (@Order annotations) because SunJSSE's static initialization fails permanently with PQC-only configuration. PqcWithFallbackTest must run before PqcOnlyTest.
 
