@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Abstract base class for PQC tests with explicit JSSE provider selection.
  * Tests both BCJSSE (PQC-capable) and SunJSSE (PQC-capable only on recent JDK builds, e.g. 25.0.5+) providers.
  *
- * Certificates are generated before tests via CertificateTestResource.
+ * Certificates are generated at build time by smallrye-certificate-generator-maven-plugin (see pom.xml).
  */
 abstract class AbstractPqcTest {
 
@@ -68,8 +68,8 @@ abstract class AbstractPqcTest {
         given()
                 .config(RestAssuredConfig.config().sslConfig(
                         SSLConfig.sslConfig()
-                                .keyStore("target/certs/client-keystore.p12", "changeit")
-                                .trustStore("target/certs/client-truststore.p12", "changeit")))
+                                .keyStore("target/certs/pqc-client-keystore.p12", "changeit")
+                                .trustStore("target/certs/pqc-client-truststore.p12", "changeit")))
                 .baseUri("https://localhost:" + RestAssured.port)
                 .when()
                 .get("/pqc/secure")
@@ -124,12 +124,12 @@ abstract class AbstractPqcTest {
     protected SSLContext createSslContext(String provider) throws Exception {
 
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        try (FileInputStream fis = new FileInputStream("target/certs/client-keystore.p12")) {
+        try (FileInputStream fis = new FileInputStream("target/certs/pqc-client-keystore.p12")) {
             keyStore.load(fis, "changeit".toCharArray());
         }
 
         KeyStore trustStore = KeyStore.getInstance("PKCS12");
-        try (FileInputStream fis = new FileInputStream("target/certs/client-truststore.p12")) {
+        try (FileInputStream fis = new FileInputStream("target/certs/pqc-client-truststore.p12")) {
             trustStore.load(fis, "changeit".toCharArray());
         }
 
