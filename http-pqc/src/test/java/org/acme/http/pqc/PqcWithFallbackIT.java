@@ -27,7 +27,7 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
  * built with fallback support. After this test completes, the native binary is
  * rebuilt with PQC-only config for PqcOnlyIT.
  *
- * BC providers are registered by CertificateTestResource (inherited from AbstractPqcTest).
+ * BC providers for the test client are registered by AbstractPqcTest.
  *
  * Run with: mvn verify -Dnative
  */
