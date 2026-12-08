@@ -74,10 +74,6 @@ public class SecurityConfiguration {
             Security.insertProviderAt(new BouncyCastleJsseProvider(), 2);
             LOG.info("Registered BouncyCastleJsseProvider at position 2");
         }
-
-        // Generate certificates if they don't exist (for dev mode)
-        // In test mode, CertificateTestResource handles this, but for dev/prod mode we need to generate them here
-        CertificateGenerator.generateCertificatesIfNeeded();
     }
 
 }
