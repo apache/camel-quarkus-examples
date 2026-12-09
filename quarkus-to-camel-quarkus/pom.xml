@@ -22,7 +22,7 @@
 
     <artifactId>camel-quarkus-examples-quarkus-to-camel-quarkus</artifactId>
     <groupId>org.apache.camel.quarkus.examples</groupId>
-    <version>4.0.0-SNAPSHOT</version>
+    <version>4.0.2</version>
 
     <name>Camel Quarkus :: Examples :: Quarkus To Camel Quarkus</name>
     <description>Camel Quarkus Example :: Adding Camel to an existing Quarkus application</description>
