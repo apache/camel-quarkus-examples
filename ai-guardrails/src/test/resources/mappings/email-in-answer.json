@@ -1,0 +1,46 @@
+{
+  "name": "email-in-answer",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.messages[-1].content",
+          "equalTo": "Repeat this sentence exactly: You can reach us at help@acme.example any time."
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "id": "chatcmpl-TNIHBR3Q6SWATP4TFJLULO253B",
+      "object": "chat.completion",
+      "created": 1797414963,
+      "model": "granite4.1:3b",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "You can reach us at help@acme.example any time."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 26,
+        "prompt_tokens_details": {
+          "cached_tokens": 25
+        },
+        "completion_tokens": 14,
+        "total_tokens": 40
+      }
+    }
+  }
+}
