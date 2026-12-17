@@ -28,3 +28,33 @@ The `camel-quarkus-main` branch points at the Camel Quarkus snapshot version cur
 === Upgrading Camel Quarkus or Quarkus Platform BOM
 
 See the dedicated section in https://camel.apache.org/camel-quarkus/latest/contributor-guide/release-guide.html#_upgrade_and_tag_examples[Camel Quarkus Release guide].
+
+=== Secret scanning false positives
+
+==== Hashicorp Vault Radar
+
+Some examples ship Kubernetes/OpenShift `Secret` manifests with dummy credentials so they deploy out of the box.
+Secret scanners such as Hashicorp Vault Radar (Block Secrets pre-push check) report them as `password_assignment` findings:
+
+[cols="2,3"]
+|===
+|File |Content
+
+|`file-bindy-ftp/src/main/kubernetes/kubernetes.yml`, `file-bindy-ftp/src/main/kubernetes/openshift.yml`
+|`FTP_USER` / `FTP_PASSWORD`: base64 of `ftpuser` / `ftppassword`, credentials of the demo FTP server deployed with the example
+
+|`jpa-idempotent-repository/src/main/kubernetes/kubernetes.yml`, `jpa-idempotent-repository/src/main/kubernetes/openshift.yml`
+|`db-user` / `db-password`: base64 of `mariadb` / `s3cr3t`, credentials of the demo MariaDB deployed with the example
+|===
+
+To unblock pushes, add these rules to your global Vault Radar ignore file `~/.hashicorp/vault-radar/ignore.yaml`:
+
+[source,yaml]
+----
+# apache/camel-quarkus-examples: dummy demo credentials in example Secrets
+- paths:
+  - file-bindy-ftp/src/main/kubernetes/kubernetes.yml
+  - file-bindy-ftp/src/main/kubernetes/openshift.yml
+  - jpa-idempotent-repository/src/main/kubernetes/kubernetes.yml
+  - jpa-idempotent-repository/src/main/kubernetes/openshift.yml
+----
