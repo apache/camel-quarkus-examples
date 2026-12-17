@@ -5,6 +5,11 @@
     "link": "https://github.com/apache/camel-quarkus-examples/tree/main/a2a-openai"
   },
   {
+    "title": "AI Guardrails with LangChain4j",
+    "description": "Shows how Camel routes check the question and the answer of a LangChain4j agent as guardrails",
+    "link": "https://github.com/apache/camel-quarkus-examples/tree/main/ai-guardrails"
+  },
+  {
     "title": "AI Tool Support Desk with LangChain4j and MCP",
     "description": "Shows how to serve Camel routes as AI tools to a LangChain4j agent and, over MCP, to the AI assistant of the support staff",
     "link": "https://github.com/apache/camel-quarkus-examples/tree/main/ai-tool-support-desk"

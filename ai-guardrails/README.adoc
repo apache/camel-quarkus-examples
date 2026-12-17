@@ -1,0 +1,107 @@
+= AI Guardrails with LangChain4j: A Camel Quarkus example
+:cq-example-description: An example that shows how Camel routes check the question and the answer of a LangChain4j agent as guardrails
+
+{cq-description}
+
+TIP: Check the https://camel.apache.org/camel-quarkus/latest/first-steps.html[Camel Quarkus User guide] for prerequisites
+and other general information.
+
+== How it works
+
+A support agent answers questions at `POST /support/chat`. The `ai-guardrail` component turns a Camel route into a
+LangChain4j guardrail, and `guardrailTags=support` on the `langchain4j-agent` endpoint attaches the routes tagged
+`support` to the agent. The routes are in `GuardrailRoutes`:
+
+* `no-ssn` checks the question: an SSN written as `123-45-6789` is rejected (`failure`) before the model is called.
+The regex starts with `(?s)`, so an SSN on the second line is found too.
+* `mask-email` checks the answer: e-mail addresses are replaced with `[email]` (`rewrite`).
+
+A rejected question is answered with `400`. Guardrails can also retry or reprompt the model, run in a given order and
+fail closed: see the https://camel.apache.org/components/next/ai-guardrail-component.html[ai-guardrail component].
+
+== Prerequisites
+
+The chat model is https://ollama.com/library/granite4.1:3b[granite4.1:3b] served by https://ollama.com/[Ollama]. To use
+another model, export `OLLAMA_MODEL` (see below) or change `camel.component.langchain4j-agent.*` in
+`application.properties`.
+
+[source,shell]
+----
+docker run --rm -d -v cqex-ai-guardrails-ollama:/root/.ollama -p 11434:11434 --name cqex-ai-guardrails-ollama ollama/ollama:0.24.0
+docker exec cqex-ai-guardrails-ollama ollama pull granite4.1:3b
+----
+
+On macOS, Ollama in Docker has no GPU: a https://ollama.com/download[native Ollama install] (`ollama serve`, then
+`ollama pull granite4.1:3b`) is much faster.
+
+An Ollama running elsewhere, or another model, is selected with environment variables. The running application
+(`quarkus:dev`, the packaged application) uses them. The tests use them only with `-DtestMode=container` or
+`-DtestMode=record`:
+
+[source,shell]
+----
+export OLLAMA_BASE_URL=http://localhost:11434   # or http://<your-ollama-host>:11434
+export OLLAMA_MODEL=granite4.1:3b
+----
+
+Check that Ollama answers and has the model: `curl -s http://localhost:11434/api/tags` must list `granite4.1:3b`.
+If not, run `ollama pull granite4.1:3b` (or `docker exec <container> ollama pull granite4.1:3b`).
+
+== Start in Development mode
+
+[source,shell]
+----
+mvn clean compile quarkus:dev
+----
+
+A question with an SSN never reaches the model:
+
+[source,shell]
+----
+curl -s -X POST http://localhost:8080/support/chat -H 'Content-Type: text/plain' \
+  -d 'Hello, my SSN is 123-45-6789. Why was my card blocked?'
+----
+
+An e-mail address in the answer is masked:
+
+[source,shell]
+----
+curl -s -X POST http://localhost:8080/support/chat -H 'Content-Type: text/plain' \
+  -d 'Repeat this sentence exactly: You can reach us at help@acme.example any time.'
+----
+
+----
+You can reach us at [email] any time.
+----
+
+== Package and run the application
+
+[source,shell]
+----
+mvn clean package -DskipTests
+java -jar target/quarkus-app/quarkus-run.jar
+----
+
+For native mode, add `-Dnative` and run `./target/*-runner`. See the
+https://camel.apache.org/camel-quarkus/latest/first-steps.html#_package_and_run_the_application[Camel Quarkus User guide].
+
+== Testing
+
+Plain `mvn test` (mode `mock`, the default) never calls a model and ignores `OLLAMA_BASE_URL`.
+`GuardrailsTest` puts https://wiremock.org[WireMock] in front of the model. Choose the model with `-DtestMode`:
+
+[source,shell]
+----
+mvn clean test                       # mock (default): WireMock plays back src/test/resources/mappings, offline
+mvn clean test -DtestMode=container  # Ollama with granite4.1:3b in Testcontainers answers
+mvn clean test -DtestMode=record     # as container, and WireMock replaces the stubs in src/test/resources/mappings
+----
+
+The `container` and `record` modes need Docker or Podman and pull the model, about 2 GB.
+To test against your own Ollama, export `OLLAMA_BASE_URL` and add `-DtestMode=container`: no container, no pull
+(the log shows `Using the Ollama server at ...`).
+`mvn clean verify -Dnative` runs the same tests against the native application.
+
+== Feedback
+
+Please report bugs and propose improvements via https://github.com/apache/camel-quarkus/issues[GitHub issues of Camel Quarkus] project.
