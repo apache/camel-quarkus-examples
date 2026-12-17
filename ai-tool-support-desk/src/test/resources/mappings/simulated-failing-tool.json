@@ -12,7 +12,7 @@
           {
             "matchesJsonPath": {
               "expression": "$.messages[-1].content",
-              "equalTo": "What is the status of my order number abc?"
+              "equalTo": "What is the status of my order number 99999999999?"
             }
           }
         ]
@@ -41,7 +41,7 @@
                     "type": "function",
                     "function": {
                       "name": "get_order",
-                      "arguments": "{\"orderId\":\"abc\"}"
+                      "arguments": "{\"orderId\":99999999999}"
                     }
                   }
                 ]
@@ -96,7 +96,7 @@
               "index": 0,
               "message": {
                 "role": "assistant",
-                "content": "I could not look up this order, order numbers are numbers."
+                "content": "I could not look up this order, please check the order number."
               },
               "finish_reason": "stop"
             }

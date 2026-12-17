@@ -169,8 +169,8 @@ class SupportDeskChatTest {
     void invalidReasonIsExplainedToTheModel() {
         Assumptions.assumeTrue(OllamaTestResource.isMocking(), "Only the simulated model makes up a reason");
 
-        // The model learns the allowed reasons rather than that the tool failed: the stub of its answer matches nothing
-        // else
+        // The model learns the allowed reasons rather than that the tool failed, from the tool or from the validation of
+        // its arguments by Camel: the stub of its answer matches nothing else
         chat("alice", "Please return the USB-C cables of order 1001, I simply do not like them.")
                 .statusCode(200);
     }
@@ -250,8 +250,8 @@ class SupportDeskChatTest {
     void invalidPriorityIsExplainedToTheModel() {
         Assumptions.assumeTrue(OllamaTestResource.isMocking(), "Only the simulated model makes up a priority");
 
-        // The model learns the allowed priorities rather than that the tool failed: the stub of its answer matches
-        // nothing else
+        // The model learns the allowed priorities rather than that the tool failed, from the tool or from the validation
+        // of its arguments by Camel: the stub of its answer matches nothing else
         chat("alice", "Please let a human call me back about order 1001, it is critical.")
                 .statusCode(200);
     }
@@ -266,9 +266,9 @@ class SupportDeskChatTest {
     void failedToolCallRevealsNoDetails() {
         Assumptions.assumeTrue(OllamaTestResource.isMocking(), "Only the simulated model asks for an invalid order");
 
-        // get_order fails on an order number that is not a number. The model only learns "Tool execution failed": the
-        // stub of its answer matches nothing else.
-        chat("alice", "What is the status of my order number abc?")
+        // get_order fails on an order number too large for the database. The model only learns "Tool execution failed":
+        // the stub of its answer matches nothing else.
+        chat("alice", "What is the status of my order number 99999999999?")
                 .statusCode(200);
     }
 

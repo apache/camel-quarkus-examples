@@ -147,7 +147,8 @@ class SupportDeskMcpTest {
     @Test
     void failedToolCallRevealsNoDetails() {
         client().when()
-                .toolsCall("decide_return", Map.of("returnId", "not-a-number", "decision", "approve"), response -> {
+                // A valid integer, but too large for the database
+                .toolsCall("decide_return", Map.of("returnId", 99999999999L, "decision", "approve"), response -> {
                     assertTrue(response.isError());
                     assertEquals("Tool execution failed", text(response));
                 })

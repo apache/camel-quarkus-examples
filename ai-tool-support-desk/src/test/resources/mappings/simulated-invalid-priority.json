@@ -75,7 +75,7 @@
           {
             "matchesJsonPath": {
               "expression": "$.messages[-1].content",
-              "equalTo": "The priority must be one of LOW, MEDIUM, HIGH and URGENT"
+              "matches": "(The priority must be one of|Invalid arguments: \\$\\.priority: does not have a value in the enumeration) .*LOW.*URGENT.*"
             }
           }
         ]
