@@ -75,7 +75,7 @@
           {
             "matchesJsonPath": {
               "expression": "$.messages[-1].content",
-              "equalTo": "The reason must be one of DEFECTIVE, DAMAGED, WRONG_ITEM, NOT_AS_EXPECTED and NO_LONGER_NEEDED"
+              "matches": "(The reason must be one of|Invalid arguments: \\$\\.reason: does not have a value in the enumeration) .*DEFECTIVE.*NO_LONGER_NEEDED.*"
             }
           }
         ]
