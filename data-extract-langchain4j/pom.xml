@@ -54,7 +54,7 @@
 
         <!-- the Quarkus LangChain4j release Camel Quarkus is built against -->
         <quarkiverse-langchain4j.version>2.0.0</quarkiverse-langchain4j.version>
-        <wiremock.version>3.13.2</wiremock.version>
+        <wiremock.version>3.13.3</wiremock.version>
     </properties>
 
     <dependencyManagement>

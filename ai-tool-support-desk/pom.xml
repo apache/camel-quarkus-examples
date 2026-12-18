@@ -50,7 +50,7 @@
 
         <!-- quarkus-mcp-server-test is not managed by camel-quarkus-bom; keep in sync with its quarkus-mcp-server-http -->
         <quarkiverse-mcp-server.version>3.0.0.Alpha1</quarkiverse-mcp-server.version>
-        <wiremock.version>3.13.2</wiremock.version>
+        <wiremock.version>3.13.3</wiremock.version>
     </properties>
 
     <dependencyManagement>
