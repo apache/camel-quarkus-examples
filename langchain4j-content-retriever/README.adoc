@@ -1,0 +1,181 @@
+= LangChain4j Content Retriever: A Camel Quarkus example
+:cq-example-description: An example that shows how to answer from live data with RAG: a Camel route reading the caller's orders from a database is a LangChain4j content retriever, next to policy documents ingested into a vector store
+
+{cq-description}
+
+TIP: Check the https://camel.apache.org/camel-quarkus/latest/first-steps.html[Camel Quarkus User guide] for prerequisites
+and other general information.
+
+== What the example does
+
+A support assistant answers questions such as "My shoes have not arrived yet. What can I do?". A vector store alone
+cannot answer that: the answer depends on the orders of the customer asking, which live in a database and change all
+the time. So every question is augmented from two sources:
+
+* *The customer's orders*, read live by a Camel route. The `camel-quarkus-langchain4j-content-retriever` extension
+  turns the `direct:orders` route into a LangChain4j `ContentRetriever` named `orders`, declared in
+  `application.properties`. The route (`OrderRoutes`) reads the `orders` table with `camel-quarkus-sql`, scoped to the
+  customer of the call, and each row becomes one item of retrieved content, cited by its order id.
+* *The policy documents* of the `documents/` folder, ingested into a https://github.com/pgvector/pgvector[pgvector]
+  store named `policies` by the `camel-quarkus-langchain4j-ingest` extension. This part is the
+  https://github.com/apache/camel-quarkus-examples/tree/main/langchain4j-ingest-rag[LangChain4j Ingest RAG] example
+  unchanged: see it for how ingestion works. This example adds the live source next to it.
+
+The `support` retrieval augmentor of the `camel-quarkus-langchain4j-embeddingstore` extension combines both, again
+from `application.properties`:
+
+[source,properties]
+----
+quarkus.camel.langchain4j.rag.augmentors.support.embedding-store-name=policies
+quarkus.camel.langchain4j.rag.augmentors.support.retrievers=orders
+----
+
+`SupportAssistant` is a plain Quarkus LangChain4j `@RegisterAiService` interface: there is no RAG code. Every item in
+the prompt carries `camel_retrieval_source` (`orders` or `policies`) and `camel_retrieval_document_id` (the order id
+or the document file name), so the answer can name its sources.
+
+=== Who is asking
+
+The customer is passed to the route as an invocation parameter of the AI service call, never taken from the question:
+
+[source,java]
+----
+String answer(@UserMessage String question, InvocationParameters parameters);
+...
+assistant.answer(question, InvocationParameters.from("customerId", customerId));
+----
+
+The route reads it from the `CamelLangChain4jRetrieverParams` exchange property, validates it, binds it as a SQL
+parameter, and fails rather than read every customer's orders when it is missing. To keep the example small, the
+customer comes from the `X-Customer-Id` request header; a real application takes it from the authenticated identity.
+
+The orders source has its own failure and cost policy: at most 10 orders per question, and a 5 second timeout. A
+route that fails or times out fails the question (`on-error=fail`, the default). With `on-error=empty` the assistant
+answers without the orders instead, which also hides a mistake in the route, such as a typo in the SQL.
+
+The database holds three sample orders (`src/main/resources/db/migration`): customer `c-42` has a delayed order
+`A-1001` and a delivered one, customer `c-7` has one order in processing.
+
+Two endpoints show the steps:
+
+* `GET /chat/preview?q=...` returns the prompt the assistant would send, the question plus the retrieved content,
+  without calling a model.
+* `GET /chat?q=...` asks the assistant.
+
+Both need the `X-Customer-Id` header.
+
+== Prerequisites
+
+* Docker, for the PostgreSQL database with pgvector that Quarkus Dev Services start in dev and test mode.
+* Ollama serving the chat model. Install it from https://ollama.com/[ollama.com] and pull the model once:
++
+[source,shell]
+----
+ollama pull llama3.2
+----
++
+Or run it in a container:
++
+[source,shell]
+----
+docker run --rm -d -v cqex-retriever-ollama:/root/.ollama -p 11434:11434 --name cqex-retriever-ollama docker.io/ollama/ollama:0.24.0
+docker exec -it cqex-retriever-ollama ollama pull llama3.2
+----
++
+An Ollama running elsewhere, or another model, is selected with environment variables:
++
+[source,shell]
+----
+export OLLAMA_BASE_URL=http://ollama.example.com:11434
+export OLLAMA_MODEL=llama3.2
+----
+
+== Start in the Development mode
+
+[source,shell]
+----
+mvn clean compile quarkus:dev
+----
+
+The above command compiles the project, starts the application and lets the Quarkus tooling watch for changes in your
+workspace. Any modifications in your project will automatically take effect in the running application.
+
+TIP: Please refer to the Development mode section of
+https://camel.apache.org/camel-quarkus/latest/first-steps.html#_development_mode[Camel Quarkus User guide] for more details.
+
+A PostgreSQL database is started for you, the orders table is created and the `documents/` folder is ingested.
+
+See what each customer's question is augmented with, without calling the model:
+
+[source,shell]
+----
+curl -H "X-Customer-Id: c-42" "http://localhost:8080/chat/preview?q=My%20shoes%20have%20not%20arrived%20yet.%20What%20can%20I%20do%3F"
+curl -H "X-Customer-Id: c-7" "http://localhost:8080/chat/preview?q=My%20shoes%20have%20not%20arrived%20yet.%20What%20can%20I%20do%3F"
+----
+
+The first prompt holds the orders of `c-42` and the delayed-order policy; the second holds only the order of `c-7`.
+Then ask the assistant:
+
+[source,shell]
+----
+curl -H "X-Customer-Id: c-42" "http://localhost:8080/chat?q=My%20shoes%20have%20not%20arrived%20yet.%20What%20can%20I%20do%3F"
+curl -H "X-Customer-Id: c-42" "http://localhost:8080/chat?q=Can%20I%20still%20return%20the%20water%20bottle%3F"
+----
+
+=== Package and run the application
+
+Once you are done with developing you may want to package and run the application.
+
+TIP: Find more details about the JVM mode and Native mode in the Package and run section of
+https://camel.apache.org/camel-quarkus/latest/first-steps.html#_package_and_run_the_application[Camel Quarkus User guide]
+
+Outside of dev mode there are no Dev Services, so start a PostgreSQL database with pgvector first. The connection
+details below are the ones configured for the `prod` profile in `application.properties`:
+
+[source,shell]
+----
+docker run --rm -d --name pgvector -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=support docker.io/pgvector/pgvector:pg17
+----
+
+==== JVM mode
+
+[source,shell]
+----
+mvn clean package -DskipTests
+java -jar target/quarkus-app/quarkus-run.jar
+----
+
+==== Native mode
+
+IMPORTANT: Native mode requires having GraalVM and other tools installed. Please check the Prerequisites section
+of https://camel.apache.org/camel-quarkus/latest/first-steps.html#_prerequisites[Camel Quarkus User guide].
+
+To prepare a native executable using GraalVM, run the following command:
+
+[source,shell]
+----
+mvn clean package -DskipTests -Dnative
+./target/*-runner
+----
+
+== Testing
+
+The tests cover the orders source; ingestion is tested in the LangChain4j Ingest RAG example. They start PostgreSQL
+through Dev Services and check that each customer's prompt holds their own orders, cited as `orders`, and never
+another customer's, and that a call without a customer is rejected. The chat model is played by a WireMock server
+answering the Ollama API with canned replies, so no model is needed. The fake model knows the answer only when the
+customer's delayed order is part of the request, so a correct answer proves that the route grounded the prompt. To
+run them against a real Ollama instead, export `OLLAMA_BASE_URL` (and `OLLAMA_MODEL`) as shown above.
+
+[source,shell]
+----
+# JVM mode
+mvn clean test
+
+# native mode
+mvn clean verify -Dnative
+----
+
+== Feedback
+
+Please report bugs and propose improvements via https://github.com/apache/camel-quarkus/issues[GitHub issues of Camel Quarkus] project.
